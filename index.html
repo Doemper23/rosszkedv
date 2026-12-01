@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rossz Kedv Esetére</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#ffe9d6">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Rossz Kedv">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main id="screen-login" class="screen">
+    <div id="login-box"></div>
+  </main>
+
+  <main id="screen-home" class="screen">
+    <h1 class="caption"><span class="greet">Szia Életem,</span> <span class="ask">Nyomd meg a gombot, ha rossz a kedved!</span></h1>
+    <button id="go" class="big-btn" type="button" aria-label="Nyomd meg a gombot, ha rossz a kedved!">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+    </button>
+    <button id="sound" class="corner" type="button" aria-label="Hang"></button>
+    <nav class="foot">
+      <a id="admin-link" class="linkbtn" href="/admin.html" hidden>Admin</a>
+      <button id="logout" class="linkbtn" type="button">Kilépés</button>
+    </nav>
+  </main>
+
+  <main id="screen-draw" class="screen">
+    <div id="pill" class="pill" aria-live="polite">
+      <span id="pillName">…</span>
+      <small id="pillCountry"></small>
+    </div>
+    <div class="map-wrap">
+      <svg id="map" role="img" aria-label="Európa térképe, rajta ugráló pin"></svg>
+    </div>
+    <p id="drawHint" class="hint-line">sorsolás…</p>
+  </main>
+
+  <div id="result" class="result" role="dialog" aria-modal="true" aria-label="A kisorsolt kép">
+    <div class="photo-card">
+      <div id="photoBg" class="bg"></div>
+      <img id="photoImg" alt="">
+      <p id="photoErr" class="photo-err" hidden></p>
+      <div id="photoCap" class="cap"></div>
+    </div>
+    <div class="actions">
+      <button id="again" class="btn primary" type="button">Kérek még egyet</button>
+      <button id="back" class="btn ghost" type="button">Vissza</button>
+    </div>
+  </div>
+
+  <div id="quote" class="quote" role="dialog" aria-modal="true" aria-labelledby="quoteTitle">
+    <div class="quote-card">
+      <div id="quoteAsk" class="q-step">
+        <h2 id="quoteTitle">Kérsz előtte egy megható idézetet?</h2>
+        <div class="actions stack">
+          <button id="quoteYes" class="btn primary" type="button">Igen, kérek</button>
+          <button id="quoteNo" class="btn ghost" type="button">Nem</button>
+        </div>
+      </div>
+      <div id="quoteShow" class="q-step" hidden>
+        <p id="quoteNote" class="q-note" hidden>Ez nem kívánságműsor – idézetet így is kapsz. 😉</p>
+        <blockquote>
+          <p id="quoteBody"></p>
+          <footer id="quoteAuthor" hidden></footer>
+        </blockquote>
+        <button id="quoteNext" class="btn primary" type="button">Mehet a következő</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="/js/supabase.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
