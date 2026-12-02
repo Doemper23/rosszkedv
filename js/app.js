@@ -1,7 +1,7 @@
-// A sorsoló app: belépés → gomb → térkép ugráló pinnel → a kisorsolt város egy képe.
+// A sorsoló app: (jelszavas kapu →) automatikus belépés → gomb → térkép ugráló pinnel → a kisorsolt város egy képe.
 import {
   sb, el, svgEl, project, fetchAll, withTimeout, isAuthProblem, friendlyError,
-  buildLogin, currentSession, checkAdmin, registerServiceWorker,
+  currentSession, checkAdmin, registerServiceWorker,
 } from './common.js';
 import { MAP } from './map-data.js';
 import { pickWinner, pickPhoto, pickQuote, buildSequence, hopDelays } from './draw-logic.js';
@@ -330,17 +330,43 @@ async function startDraw() {
 }
 
 // ---------- Belépés és indulás ----------
-function showLogin() {
-  $('login-box').replaceChildren(buildLogin({
-    title: 'Szia! 👋',
-    subtitle: 'Lépj be a folytatáshoz.',
-    onSignedIn: async () => {
-      const session = await currentSession();
-      if (session) enterApp(session);
-    },
-  }));
+// Az appot a domapp.link jelszavas kapuja védi; mögötte az app magától lép be egy csak olvasó
+// fiókkal (/api/session, functions/api/session.js). Külön e-mail + jelszó nem kell.
+// Admin (képfeltöltés) továbbra is az /admin.html-en, a saját admin fiókkal.
+let autoSignInRunning = null;
+let signingOut = false;
+
+async function autoSignIn() {
+  if (autoSignInRunning) return autoSignInRunning;
+  autoSignInRunning = (async () => {
+    const res = await fetch('/api/session', { method: 'POST', credentials: 'same-origin' });
+    if (res.status === 401) { location.reload(); return null; } // lejárt a kapu-belépés: a kapu jelszót kér
+    if (!res.ok) throw new Error('auto-sign-in ' + res.status);
+    const tokens = await res.json();
+    const { data, error } = await sb.auth.setSession(tokens);
+    if (error) throw error;
+    return data.session;
+  })();
+  try { return await autoSignInRunning; } finally { autoSignInRunning = null; }
+}
+
+function showStartError() {
+  $('login-box').replaceChildren(el('div', { class: 'login' },
+    el('h1', { text: 'Hoppá 🙈' }),
+    el('p', { class: 'sub', text: 'Most nem sikerült betölteni. Ellenőrizd a netet, és próbáld újra.' }),
+    el('button', { class: 'btn primary', type: 'button', text: 'Újra', onclick: () => start() })));
   hideResult();
   show('login');
+}
+
+async function start() {
+  try {
+    const session = (await currentSession()) || (await autoSignIn());
+    if (session) enterApp(session);
+  } catch (e) {
+    console.warn('indulás:', e);
+    showStartError();
+  }
 }
 
 async function enterApp(session) {
@@ -356,7 +382,11 @@ $('quoteYes').addEventListener('click', () => showQuote(true));
 $('quoteNo').addEventListener('click', () => showQuote(false));
 $('quoteNext').addEventListener('click', () => { closeQuote(); startDraw(); });
 $('back').addEventListener('click', () => { hideResult(); show('home'); });
-$('logout').addEventListener('click', () => { sb.auth.signOut(); });
+$('logout').addEventListener('click', async () => {
+  signingOut = true;
+  await sb.auth.signOut().catch(() => {});
+  location.href = '/__gate/logout'; // a kapu-belépés is megszűnik
+});
 $('sound').addEventListener('click', () => {
   soundOn = !soundOn;
   store.set('rk-sound', soundOn ? '1' : '0');
@@ -366,10 +396,8 @@ $('sound').addEventListener('click', () => {
 renderSoundButton();
 
 sb.auth.onAuthStateChange((event) => {
-  if (event === 'SIGNED_OUT') showLogin();
+  // Lejárt/visszavont munkamenet: csendben újra belépünk (kilépéskor nem).
+  if (event === 'SIGNED_OUT' && !signingOut) start();
 });
 
-(async () => {
-  const session = await currentSession();
-  if (session) enterApp(session); else showLogin();
-})();
+start();

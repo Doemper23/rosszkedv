@@ -1,7 +1,7 @@
 // Service worker: hálózat-első, csak a saját oldal fájljaira.
 // A Supabase-hívásokat (adatok, bejelentkezés, képek) SOHA nem érinti és nem gyorsítótárazza.
 // Új kiadásnál emeld a VERSION értékét, hogy a régi gyorsítótár törlődjön.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `rossz-kedv-${VERSION}`;
 const SHELL = [
   '/',
