@@ -8,3 +8,6 @@
 - Adatbázis: Supabase `yykrimvaagjqqovkdjfo` (közös a Trailerterem/ETELE Termek és a CineBro appal). A `js/config.js` publishable kulcsa nyilvános, az írást az RLS védi. Titkos kulcs nem kerülhet a repóba.
 - Service worker (`sw.js`): ha a gyorsítótárazott fájlok változnak, emeld a `VERSION` értékét, különben a telepített app a régit mutatja.
 - A repó 2026-12-01-én az élő oldalból (Netlify) lett feltöltve; a korábbi forrás a Netlify belső gitjében volt.
+- **Jelszavas kapu:** `functions/_middleware.js` (közös a domapp.link appjaival; forrás: `Doemper23/domapp`, `gate/_middleware.js`).
+  Csak jelszó; a jelszó a Supabase `public.app_gates` táblájában (app kulcs: `rosszkedv`), a domapp.link admin menüjében állítható.
+  A `manifest.webmanifest`, az ikonok és a `robots.txt` belépés nélkül is elérhetők (a telepíthető app miatt).
