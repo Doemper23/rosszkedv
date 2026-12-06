@@ -2,8 +2,9 @@
 // Minden appban ugyanez a fájl; az appot és a titkot a Pages-projekt környezeti változói adják:
 //   GATE_APP    – az app kulcsa a public.app_gates táblában (pl. "tig")
 //   GATE_SECRET – véletlen titok a belépési süti aláírásához (secret)
-// A jelszó a Supabase-ben van (bcrypt), és a domapp.link admin menüjében állítható.
-// Jelszócsere után a régi belépések legfeljebb ~1 percen belül érvénytelenek lesznek.
+// A jelszó a Supabase-ben van (bcrypt), és a domapp.link fogaskerék-oldalán állítható – ki is kapcsolható.
+// Ha az appnak nincs jelszava (app_gate_version = 0), a kapu mindenkit átenged.
+// Jelszócsere / be- vagy kikapcsolás legfeljebb ~1 percen belül érvényesül.
 // Forrás: Doemper23/domapp, gate/_middleware.js – módosítás után minden appba ugyanígy kell bemásolni.
 
 const SUPABASE_URL = 'https://yykrimvaagjqqovkdjfo.supabase.co';
@@ -11,6 +12,8 @@ const SUPABASE_URL = 'https://yykrimvaagjqqovkdjfo.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_K60mdX2e28vrwhjC7bgtDA_Dfn7NrY2';
 const COOKIE_DAYS = 30;
 const VERSION_CACHE_SECONDS = 60;
+// Ha a Supabase épp nem érhető el, ennyi ideig használjuk az utolsó ismert állapotot.
+const STALE_SECONDS = 86400;
 // Ezek belépés nélkül is elérhetők (a böngésző süti nélkül kéri le őket, és nem titkosak).
 const PUBLIC_PATHS = [/^\/manifest\.webmanifest$/, /^\/favicon\.(svg|ico|png)$/, /^\/icons\//, /^\/robots\.txt$/, /^\/apple-touch-icon/];
 
@@ -40,21 +43,30 @@ async function rpc(name, args, base = SUPABASE_URL) {
 }
 
 const versionKey = (app) => new Request(`https://gate-cache.domapp.link/v/${encodeURIComponent(app)}`);
+const staleKey = (app) => new Request(`https://gate-cache.domapp.link/s/${encodeURIComponent(app)}`);
 
 async function rememberVersion(app, v) {
-  await caches.default.put(
-    versionKey(app),
-    new Response(String(v), { headers: { 'Cache-Control': `max-age=${VERSION_CACHE_SECONDS}` } })
-  );
+  await Promise.all([
+    caches.default.put(versionKey(app), new Response(String(v), { headers: { 'Cache-Control': `max-age=${VERSION_CACHE_SECONDS}` } })),
+    caches.default.put(staleKey(app), new Response(String(v), { headers: { 'Cache-Control': `max-age=${STALE_SECONDS}` } })),
+  ]);
 }
 
-// A jelszó verziója, legfeljebb VERSION_CACHE_SECONDS-ig gyorsítótárazva; fresh=true: mindenképp lekéri.
+// Az utolsó ismert verzió (Supabase-kiesés esetére); undefined, ha nincs.
+async function staleVersion(app) {
+  const hit = await caches.default.match(staleKey(app)).catch(() => null);
+  return hit ? Number(await hit.text()) : undefined;
+}
+
+// A jelszó verziója (0 = nincs jelszó), legfeljebb VERSION_CACHE_SECONDS-ig gyorsítótárazva; fresh=true: mindenképp lekéri.
 async function currentVersion(app, base, fresh = false) {
   if (!fresh) {
     const hit = await caches.default.match(versionKey(app));
     if (hit) return Number(await hit.text());
   }
-  const v = Number(await rpc('app_gate_version', { p_app: app }, base));
+  const raw = await rpc('app_gate_version', { p_app: app }, base);
+  // null: az app nincs a táblában – zárva marad (-2 sosem egyezik süti-verzióval).
+  const v = raw === null ? -2 : Number(raw);
   await rememberVersion(app, v);
   return v;
 }
@@ -73,7 +85,7 @@ function safeNext(value) {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/';
 }
 
-function loginPage(label, next, message, status = 401) {
+function loginPage(label, next, message, status = 401, showBack = true) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const html = `<!doctype html><html lang="hu"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
@@ -102,7 +114,7 @@ background:linear-gradient(90deg,#3b82f6,#7c3aed)}
 <input type="hidden" name="next" value="${esc(next)}">
 <button type="submit">Belépés</button>
 ${message ? `<p class="err" role="alert">${esc(message)}</p>` : ''}
-<a class="back" href="https://domapp.link/">← Vissza az appokhoz</a>
+${showBack ? '<a class="back" href="https://domapp.link/">← Vissza az appokhoz</a>' : ''}
 </form></body></html>`;
   return new Response(html, {
     status,
@@ -125,6 +137,9 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   const cookieName = `domapp_gate_${app}`;
   const label = env.GATE_LABEL || app;
+  // Magán az indítólapon (GATE_APP=home) nincs „Vissza az appokhoz” link.
+  const showBack = app !== 'home';
+  const page = (next, message, status) => loginPage(label, next, message, status, showBack);
   // Csak helyi teszthez: hamis Supabase címe (élesben nincs beállítva).
   const sbBase = env.GATE_TEST_SUPABASE_URL || SUPABASE_URL;
 
@@ -145,10 +160,15 @@ export async function onRequest(context) {
     try {
       version = await rpc('app_gate_check', { p_app: app, p_password: password }, sbBase);
     } catch {
-      return loginPage(label, target, 'A belépés most nem érhető el, próbáld újra később.', 503);
+      return page(target, 'A belépés most nem érhető el, próbáld újra később.', 503);
     }
-    if (version === -1) return loginPage(label, target, 'Túl sok hibás próbálkozás. Próbáld újra 15 perc múlva.', 429);
-    if (!version) return loginPage(label, target, 'Hibás jelszó.', 401);
+    if (version === -1) return page(target, 'Túl sok hibás próbálkozás. Próbáld újra 15 perc múlva.', 429);
+    if (version === 0) {
+      // Időközben kikapcsolták a jelszót: nincs mit ellenőrizni.
+      await rememberVersion(app, 0).catch(() => {});
+      return new Response(null, { status: 303, headers: { Location: target, 'Cache-Control': 'no-store' } });
+    }
+    if (!version) return page(target, 'Hibás jelszó.', 401);
     // A friss verzió a gyorsítótárba kerül: így jelszócsere után a régi belépések azonnal érvénytelenek.
     await rememberVersion(app, version).catch(() => {});
     const exp = Math.floor(Date.now() / 1000) + COOKIE_DAYS * 86400;
@@ -163,6 +183,15 @@ export async function onRequest(context) {
     });
   }
 
+  // Az app jelenlegi állapota: 0 = nincs jelszó, >0 = jelszó verziója, undefined = nem tudjuk.
+  let current;
+  try {
+    current = await currentVersion(app, sbBase);
+  } catch {
+    current = await staleVersion(app);
+  }
+  if (current === 0) return next();
+
   // Érvényes belépési süti?
   const raw = readCookie(request, cookieName);
   const [expStr, verStr, sig] = raw.split('.');
@@ -171,20 +200,15 @@ export async function onRequest(context) {
     const expected = await hmac(secret, `${app}|${verStr}|${expStr}`);
     if (safeEqual(sig, expected)) {
       const ver = Number(verStr);
-      let current;
-      try {
-        current = await currentVersion(app, sbBase);
-        // Újabb a süti, mint a gyorsítótárban lévő verzió (épp most cserélték a jelszót): friss lekérés.
-        if (ver > current) current = await currentVersion(app, sbBase, true);
-      } catch {
-        current = ver; // a jelszótár átmenetileg nem érhető el: az aláírt süti elég
-      }
+      if (current === undefined) return next(); // a jelszótár nem érhető el: az aláírt süti elég
+      // Újabb a süti, mint a gyorsítótárban lévő verzió (épp most cserélték a jelszót): friss lekérés.
+      if (ver > current) current = await currentVersion(app, sbBase, true).catch(() => current);
       if (ver === current) return next();
     }
   }
 
   // Nincs belépve: oldallekérésre a belépő oldal, minden másra 401.
   const wantsHtml = request.method === 'GET' && (request.headers.get('Accept') || '').includes('text/html');
-  if (wantsHtml) return loginPage(label, url.pathname + url.search, '');
+  if (wantsHtml) return page(url.pathname + url.search, '');
   return new Response('Belépés szükséges.', { status: 401, headers: { 'Cache-Control': 'no-store' } });
 }
