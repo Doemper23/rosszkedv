@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Edit",
+      "WebFetch",
+      "WebSearch",
+      "Write",
+      "mcp__Cloudflare__*",
+      "mcp__Netlify__*",
+      "mcp__Supabase__*"
+    ]
+  }
+}
